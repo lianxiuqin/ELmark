@@ -2,6 +2,7 @@ import type { OutlineItem } from '@shared/ipc';
 
 const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const ATX_HEADING_RE = /^(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/;
+const HEADING_CUSTOM_ID_RE = /\s*\{#([A-Za-z0-9_:-]+)\}\s*$/;
 
 interface FenceState {
   char: '`' | '~';
@@ -14,6 +15,7 @@ function stripInlineMarkdown(raw: string): string {
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/`+([^`]+?)`+/g, '$1')
     .replace(/~~(.+?)~~/g, '$1')
+    .replace(/==(.+?)==/g, '$1')
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(/__(.+?)__/g, '$1')
     .replace(/\*([^*]+?)\*/g, '$1')
@@ -79,14 +81,22 @@ export function extractOutline(markdownBody: string): OutlineItem[] {
       continue;
     }
 
-    const text = stripInlineMarkdown(headingMatch[2]);
+    let rawTitle = headingMatch[2];
+    let customId = '';
+    const customIdMatch = HEADING_CUSTOM_ID_RE.exec(rawTitle);
+    if (customIdMatch) {
+      customId = customIdMatch[1];
+      rawTitle = rawTitle.slice(0, customIdMatch.index);
+    }
+
+    const text = stripInlineMarkdown(rawTitle);
     if (!text) {
       continue;
     }
 
     const index = items.length;
     items.push({
-      id: `heading-${index}`,
+      id: customId || `heading-${index}`,
       level: headingMatch[1].length as OutlineItem['level'],
       text,
       index,

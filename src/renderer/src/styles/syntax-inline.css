@@ -1,0 +1,289 @@
+/* Inline Extended Syntax Styles (Typora Light Theme) */
+
+/* Emoji Shortcodes */
+.elmark-prose .elmark-emoji {
+  display: inline-block;
+  vertical-align: -0.1em;
+  line-height: 1;
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+}
+
+/* Footnotes */
+.elmark-prose sup[data-type='footnote_reference'] {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 0.75em;
+  font-weight: 600;
+  line-height: 0;
+  padding: 0 2px;
+  border-radius: 3px;
+  vertical-align: super;
+  user-select: none;
+  transition: background-color 140ms ease;
+}
+
+.elmark-prose sup[data-type='footnote_reference']::before {
+  content: '[';
+}
+
+.elmark-prose sup[data-type='footnote_reference']::after {
+  content: ']';
+}
+
+.elmark-prose sup[data-type='footnote_reference']:hover {
+  background: var(--bg-hover);
+  text-decoration: underline;
+}
+
+.elmark-prose dl[data-type='footnote_definition'] {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.45em 0.75em;
+  margin: 0.65em 0;
+  padding: 0.5em 0.8em;
+  border-left: 3px solid var(--border-strong);
+  border-radius: 0 4px 4px 0;
+  background: #fafbfc;
+  font-size: 0.9em;
+  color: var(--text-secondary);
+  transition: background-color 240ms ease, box-shadow 240ms ease;
+}
+
+.elmark-prose dl[data-type='footnote_definition'] > dt {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.elmark-prose dl[data-type='footnote_definition'] > dt::before {
+  content: '[';
+}
+
+.elmark-prose dl[data-type='footnote_definition'] > dt::after {
+  content: ']:';
+}
+
+.elmark-prose dl[data-type='footnote_definition'] > dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.elmark-prose dl[data-type='footnote_definition'] > dd > p:first-child {
+  margin-top: 0;
+}
+
+.elmark-prose dl[data-type='footnote_definition'] > dd > p:last-child {
+  margin-bottom: 0;
+}
+
+.elmark-footnote-backref {
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.92em;
+  line-height: 1;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.elmark-footnote-backref:hover {
+  background: var(--bg-hover);
+}
+
+.elmark-footnote-highlight {
+  background: rgba(65, 131, 196, 0.14) !important;
+  box-shadow: 0 0 0 2px rgba(65, 131, 196, 0.25);
+}
+
+.elmark-footnote-tooltip {
+  position: fixed;
+  z-index: 90;
+  max-width: 360px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+  word-break: break-word;
+}
+
+/* KaTeX Math (Inline & Block) */
+.elmark-prose .elmark-math-inline {
+  display: inline-flex;
+  align-items: baseline;
+  padding: 0 3px;
+  border-radius: 3px;
+  cursor: pointer;
+  vertical-align: baseline;
+}
+
+.elmark-prose .elmark-math-inline:hover {
+  background: var(--bg-hover);
+}
+
+.elmark-prose .elmark-math-inline-preview.is-error {
+  color: #b42318;
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+.elmark-math-inline-input {
+  min-width: 84px;
+  padding: 1px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  outline: none;
+}
+
+.elmark-prose .elmark-math-block {
+  margin: 1.1em 0;
+  padding: 12px 16px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  text-align: center;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.elmark-prose .elmark-math-block:hover,
+.elmark-prose .elmark-math-block.is-editing {
+  border-color: var(--border-subtle);
+  background: #fafbfc;
+}
+
+.elmark-math-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.elmark-math-block-done {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.elmark-math-block-done:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.elmark-math-block-source {
+  width: 100%;
+  min-height: 68px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-code);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+}
+
+.elmark-math-block-preview {
+  overflow-x: auto;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.elmark-math-placeholder {
+  color: var(--text-muted);
+  font-size: 0.9em;
+  font-style: italic;
+}
+
+.elmark-math-error {
+  padding: 6px 10px;
+  border: 1px solid #f0c9c9;
+  border-radius: 4px;
+  background: #fff5f5;
+  color: #b42318;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Heading Custom ID Badge */
+.elmark-prose :is(h1, h2, h3, h4, h5, h6)[data-custom-id]::after {
+  content: '#' attr(data-custom-id);
+  margin-left: 0.55em;
+  padding: 1px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  background: var(--bg-code);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.56em;
+  font-weight: 400;
+  vertical-align: middle;
+  opacity: 0;
+  transition: opacity 150ms ease;
+  pointer-events: none;
+}
+
+.elmark-prose :is(h1, h2, h3, h4, h5, h6)[data-custom-id]:hover::after {
+  opacity: 1;
+}
+
+/* Subscript & Superscript */
+.elmark-prose sub.elmark-sub {
+  font-size: 0.75em;
+  line-height: 0;
+  vertical-align: sub;
+}
+
+.elmark-prose sup.elmark-sup {
+  font-size: 0.75em;
+  line-height: 0;
+  vertical-align: super;
+}
+
+/* Highlight */
+.elmark-prose mark.elmark-highlight {
+  padding: 0.05em 0.22em;
+  border-radius: 2px;
+  background: #fff3a3;
+  color: inherit;
+}
+
+@media print {
+  .elmark-footnote-backref,
+  .elmark-footnote-tooltip,
+  .elmark-math-block-header,
+  .elmark-math-block-source,
+  .elmark-prose :is(h1, h2, h3, h4, h5, h6)[data-custom-id]::after {
+    display: none !important;
+  }
+
+  .elmark-footnote-highlight {
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+}
