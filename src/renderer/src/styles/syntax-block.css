@@ -1,0 +1,453 @@
+/* ELmark Extended Block & Wiki Syntax Styles (Typora-inspired Light Theme) */
+
+/* =========================================================================
+   1. Callouts / Alerts (> [!NOTE|TIP|IMPORTANT|WARNING|CAUTION])
+   ========================================================================= */
+
+.elmark-callout {
+  --callout-accent: #0969da;
+  --callout-bg: #f3f8ff;
+  --callout-border: #b6d7ff;
+  margin: 1.1em 0;
+  padding: 12px 16px;
+  border-left: 4px solid var(--callout-accent);
+  border-radius: 0 6px 6px 0;
+  background: var(--callout-bg);
+  color: var(--text-primary);
+}
+
+.elmark-callout[data-callout-type='note'] {
+  --callout-accent: #0969da;
+  --callout-bg: #f3f8ff;
+  --callout-border: #b6d7ff;
+}
+
+.elmark-callout[data-callout-type='tip'] {
+  --callout-accent: #1a7f37;
+  --callout-bg: #f2fbf5;
+  --callout-border: #aceebb;
+}
+
+.elmark-callout[data-callout-type='important'] {
+  --callout-accent: #8250df;
+  --callout-bg: #f8f5ff;
+  --callout-border: #d8c6ff;
+}
+
+.elmark-callout[data-callout-type='warning'] {
+  --callout-accent: #bf8700;
+  --callout-bg: #fffbeb;
+  --callout-border: #f5df98;
+}
+
+.elmark-callout[data-callout-type='caution'] {
+  --callout-accent: #cf222e;
+  --callout-bg: #fff5f6;
+  --callout-border: #ffccd0;
+}
+
+.elmark-callout-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-weight: 600;
+  font-size: 0.94em;
+  line-height: 1.4;
+  color: var(--callout-accent);
+  user-select: none;
+}
+
+.elmark-callout-icon {
+  flex: 0 0 auto;
+  font-size: 1em;
+  line-height: 1;
+}
+
+.elmark-callout-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.elmark-callout-title:hover {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+}
+
+.elmark-callout-title-input {
+  flex: 1 1 auto;
+  min-width: 120px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--callout-border);
+  border-radius: 4px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.92em;
+  font-weight: 500;
+  outline: none;
+}
+
+.elmark-callout-type-select {
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  opacity: 0;
+  transition: opacity 140ms ease, background 140ms ease;
+  cursor: pointer;
+  outline: none;
+}
+
+.elmark-callout:hover .elmark-callout-type-select,
+.elmark-callout-type-select:focus {
+  opacity: 1;
+  border-color: var(--border-subtle);
+  background: var(--bg-canvas);
+}
+
+.elmark-callout-body > :first-child {
+  margin-top: 0;
+}
+
+.elmark-callout-body > :last-child {
+  margin-bottom: 0;
+}
+
+/* =========================================================================
+   2. Custom Containers (::: kind [title] ... :::)
+   ========================================================================= */
+
+.elmark-container {
+  --container-accent: #4183c4;
+  --container-bg: #f8fafc;
+  --container-border: #dce5ef;
+  margin: 1.1em 0;
+  padding: 12px 16px;
+  border: 1px solid var(--container-border);
+  border-left: 4px solid var(--container-accent);
+  border-radius: 6px;
+  background: var(--container-bg);
+  color: var(--text-primary);
+}
+
+.elmark-container[data-container-kind='info'] {
+  --container-accent: #0969da;
+  --container-bg: #f4f8fd;
+  --container-border: #d0e2f7;
+}
+
+.elmark-container[data-container-kind='tip'] {
+  --container-accent: #1a7f37;
+  --container-bg: #f3fbf5;
+  --container-border: #ccebd5;
+}
+
+.elmark-container[data-container-kind='warning'] {
+  --container-accent: #b07800;
+  --container-bg: #fffcf0;
+  --container-border: #f3e0a3;
+}
+
+.elmark-container[data-container-kind='danger'] {
+  --container-accent: #cf222e;
+  --container-bg: #fff6f7;
+  --container-border: #f6cbd0;
+}
+
+.elmark-container[data-container-kind='details'] {
+  --container-accent: #586069;
+  --container-bg: #fafbfc;
+  --container-border: var(--border-strong);
+}
+
+.elmark-container-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 0.94em;
+  line-height: 1.4;
+  color: var(--container-accent);
+  user-select: none;
+}
+
+.elmark-container:not(.is-collapsed) .elmark-container-header {
+  margin-bottom: 6px;
+}
+
+.elmark-container[data-container-kind='details'] .elmark-container-header {
+  cursor: pointer;
+}
+
+.elmark-container-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--container-accent);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.elmark-container-toggle:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.elmark-container-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.elmark-container-title-input {
+  flex: 1 1 auto;
+  min-width: 120px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--container-border);
+  border-radius: 4px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.92em;
+  font-weight: 500;
+  outline: none;
+}
+
+.elmark-container-edit-btn {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity 140ms ease, background 140ms ease;
+  cursor: pointer;
+}
+
+.elmark-container:hover .elmark-container-edit-btn,
+.elmark-container-edit-btn:focus {
+  opacity: 1;
+}
+
+.elmark-container-edit-btn:hover {
+  background: var(--bg-canvas);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.elmark-container-body > :first-child {
+  margin-top: 0;
+}
+
+.elmark-container-body > :last-child {
+  margin-bottom: 0;
+}
+
+/* =========================================================================
+   3. Definition Lists (Term / : Def)
+   ========================================================================= */
+
+.elmark-prose dl.elmark-def-list {
+  margin: 1em 0;
+  padding: 0;
+}
+
+.elmark-prose dt.elmark-def-term {
+  margin: 0.85em 0 0.2em;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.elmark-prose dl.elmark-def-list > dt.elmark-def-term:first-child {
+  margin-top: 0;
+}
+
+.elmark-prose dd.elmark-def-desc {
+  margin: 0.15em 0 0.4em 0;
+  padding: 0.15em 0 0.15em 1.25em;
+  border-left: 2px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+/* =========================================================================
+   4. Live Table of Contents ([TOC] / [[_TOC_]])
+   ========================================================================= */
+
+.elmark-toc {
+  margin: 1.1em 0;
+  padding: 12px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: #fafbfc;
+  user-select: none;
+}
+
+.elmark-toc-header {
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+}
+
+.elmark-toc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.elmark-toc-item {
+  margin: 2px 0;
+  padding-left: calc(var(--toc-indent, 0) * 16px);
+  line-height: 1.5;
+}
+
+.elmark-toc-link {
+  display: inline-block;
+  color: var(--accent);
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.elmark-toc-link:hover {
+  text-decoration: underline;
+}
+
+.elmark-toc-empty {
+  font-size: 13px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* =========================================================================
+   5. Wiki Links & Embeds ([[page]], [[page|alias]], ![[embed]])
+   ========================================================================= */
+
+.elmark-wikilink {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  margin: 0 1px;
+  border: 1px solid #d5e3f3;
+  border-radius: 4px;
+  background: #f2f7fd;
+  color: #2b6cb0;
+  font-size: 0.94em;
+  line-height: 1.45;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.elmark-wikilink:hover {
+  background: #e5effb;
+  border-color: #b7d2f0;
+}
+
+.elmark-wikilink-label {
+  white-space: nowrap;
+}
+
+.elmark-wikilink-input {
+  min-width: 110px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  outline: none;
+}
+
+.elmark-wiki-embed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  vertical-align: middle;
+}
+
+.elmark-wiki-embed-image {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.elmark-wiki-embed-img {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 3px;
+}
+
+.elmark-wiki-embed-note {
+  padding: 3px 10px;
+  margin: 0 2px;
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  background: #f8fafc;
+  color: var(--text-primary);
+  font-size: 0.92em;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.elmark-wiki-embed-note:hover {
+  background: var(--bg-hover);
+}
+
+.elmark-wiki-embed-badge {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #e8f0fa;
+  color: #2b6cb0;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.elmark-wiki-embed-title {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.elmark-wiki-embed-meta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* =========================================================================
+   Print Adjustments
+   ========================================================================= */
+
+@media print {
+  .elmark-callout-type-select,
+  .elmark-container-edit-btn {
+    display: none !important;
+  }
+
+  .elmark-callout,
+  .elmark-container,
+  .elmark-toc {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
