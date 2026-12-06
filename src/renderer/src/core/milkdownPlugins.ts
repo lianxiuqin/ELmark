@@ -11,12 +11,11 @@ import { isInTable, selectedRect } from '@milkdown/kit/prose/tables';
 import type { EditorView, NodeView } from '@milkdown/kit/prose/view';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { $prose, $view } from '@milkdown/kit/utils';
-import { common, createLowlight } from 'lowlight';
 import { isHtmlCommentOnly, sanitizeReadingHtml } from './htmlSanitizer';
 import { resolveImageSrc } from './localImageUrl';
+import { ensureLowlightLoaded, getLowlightSync } from './lowlightLoader';
 import { renderMermaidDiagram } from './mermaidRenderer';
 
-const lowlight = createLowlight(common);
 const CODE_HIGHLIGHT_PLUGIN_KEY = new PluginKey('ELMARK_CODE_HIGHLIGHT');
 const INLINE_HTML_PAIR_PLUGIN_KEY = new PluginKey('ELMARK_INLINE_HTML_PAIR');
 const DIRTY_HINT_PLUGIN_KEY = new PluginKey('ELMARK_DIRTY_HINT');
@@ -70,7 +69,32 @@ function walkHastNodes(
   return cursor;
 }
 
+function docHasHighlightableCode(doc: ProseNode): boolean {
+  let found = false;
+  doc.descendants((node) => {
+    if (found) {
+      return false;
+    }
+    if (node.type.name === 'code_block') {
+      const language = String(node.attrs.language ?? '')
+        .trim()
+        .toLowerCase();
+      if (language && language !== 'mermaid' && node.textContent.length > 0) {
+        found = true;
+        return false;
+      }
+    }
+    return true;
+  });
+  return found;
+}
+
 function buildCodeDecorations(doc: ProseNode): DecorationSet {
+  const lowlight = getLowlightSync();
+  if (!lowlight) {
+    return DecorationSet.empty;
+  }
+
   const decorations: Decoration[] = [];
 
   doc.descendants((node, pos) => {
@@ -110,7 +134,41 @@ export const codeHighlightPlugin = $prose(() => {
     state: {
       init: (_, state) => buildCodeDecorations(state.doc),
       apply: (tr, prevSet) =>
-        tr.docChanged ? buildCodeDecorations(tr.doc) : prevSet,
+        tr.docChanged || Boolean(tr.getMeta(CODE_HIGHLIGHT_PLUGIN_KEY))
+          ? buildCodeDecorations(tr.doc)
+          : prevSet,
+    },
+    view(editorView) {
+      let destroyed = false;
+      const maybeLoad = (doc: ProseNode): void => {
+        if (getLowlightSync() !== null || !docHasHighlightableCode(doc)) {
+          return;
+        }
+        void ensureLowlightLoaded()
+          .then(() => {
+            if (!destroyed) {
+              editorView.dispatch(
+                editorView.state.tr.setMeta(CODE_HIGHLIGHT_PLUGIN_KEY, { loaded: true }),
+              );
+            }
+          })
+          .catch(() => {
+            // Ignore lazy-load failures so code blocks remain readable unhighlighted.
+          });
+      };
+
+      maybeLoad(editorView.state.doc);
+
+      return {
+        update(view, prevState) {
+          if (view.state.doc !== prevState.doc) {
+            maybeLoad(view.state.doc);
+          }
+        },
+        destroy() {
+          destroyed = true;
+        },
+      };
     },
     props: {
       decorations(state) {

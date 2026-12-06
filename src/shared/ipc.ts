@@ -20,6 +20,8 @@ export const IPC_CHANNELS = {
   WINDOW_CLOSE_REQUEST: 'window:close-request',
   WINDOW_CLOSE_CONFIRM: 'window:close-confirm',
   APP_GET_INITIAL_FILE: 'app:get-initial-file',
+  APP_OPEN_FILE: 'app:open-file',
+  APP_RENDERER_READY: 'app:renderer-ready',
   WINDOW_NEW: 'window:new',
 } as const;
 
@@ -88,6 +90,7 @@ export interface ElmarkApi {
   onCloseRequest(cb: () => void): () => void;
   confirmClose(allowClose: boolean): void;
   getInitialFile(): Promise<string | null>;
+  onOpenFile?(cb: (filePath: string) => void): () => void;
   newWindow(): void;
   getPathForFile?: (file: File) => string;
 }
