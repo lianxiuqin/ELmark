@@ -530,9 +530,25 @@ body,
   flex: 0 0 auto;
   width: 15px;
   height: 15px;
-  margin: 0.35em 0 0;
+  margin: 0.5em 0 0;
   accent-color: var(--accent);
   cursor: pointer;
+}
+
+.elmark-inline-checkbox {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  line-height: 1;
+  margin: 0 0.35em 0.16em 0;
+}
+
+.elmark-inline-checkbox:last-child {
+  margin-right: 0;
+}
+
+.elmark-inline-checkbox-input {
+  margin: 0;
 }
 
 .elmark-task-content {
@@ -648,6 +664,24 @@ body,
 
 .elmark-prose tbody tr:nth-child(2n) {
   background: #fafbfc;
+}
+
+.elmark-prose tr:has(.elmark-inline-checkbox-input:checked) td,
+.elmark-prose tr:has(.elmark-inline-checkbox-input:checked) td p,
+.elmark-prose tr:has(.elmark-inline-checkbox-input:checked) td strong,
+.elmark-prose tr:has(.elmark-inline-checkbox-input:checked) td em,
+.elmark-prose tr:has(.elmark-inline-checkbox-input:checked) td a,
+.elmark-prose tr:has(.elmark-inline-checkbox-input:checked) td code,
+.elmark-prose tr:has(.elmark-inline-checkbox-input:checked) td :not(.elmark-inline-checkbox):not(.elmark-inline-checkbox-input) {
+  color: #9ca3af;
+  text-decoration: line-through;
+  text-decoration-color: #1f2328;
+  text-decoration-thickness: 1.5px;
+}
+
+.elmark-prose tr:has(.elmark-inline-checkbox-input:checked) .elmark-inline-checkbox,
+.elmark-prose tr:has(.elmark-inline-checkbox-input:checked) .elmark-inline-checkbox-input {
+  text-decoration: none;
 }
 
 /* Source Mode Editor */

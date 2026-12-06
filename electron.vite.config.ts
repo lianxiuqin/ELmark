@@ -59,6 +59,12 @@ export default defineConfig({
             ) {
               return 'vendor-milkdown';
             }
+            if (normalized.includes('/katex/')) {
+              return 'vendor-katex';
+            }
+            if (normalized.includes('/dompurify/')) {
+              return 'vendor-dompurify';
+            }
             return undefined;
           },
         },

@@ -26,6 +26,73 @@ function isMarkdownFilename(name: string): boolean {
   return /\.(md|markdown)$/i.test(name);
 }
 
+function normalizePathSegments(rawPath: string): string | null {
+  const driveMatch = rawPath.match(/^([a-zA-Z]:)(.*)$/);
+  const collapse = (parts: string[]): string[] => {
+    const stack: string[] = [];
+    for (const part of parts) {
+      if (!part || part === '.') {
+        continue;
+      }
+      if (part === '..') {
+        if (stack.length > 0) {
+          stack.pop();
+        }
+        continue;
+      }
+      stack.push(part);
+    }
+    return stack;
+  };
+
+  if (driveMatch) {
+    const parts = collapse(driveMatch[2].split(/[\\/]+/));
+    return parts.length > 0 ? `${driveMatch[1]}\\${parts.join('\\')}` : `${driveMatch[1]}\\`;
+  }
+  if (rawPath.startsWith('/')) {
+    const parts = collapse(rawPath.split(/[\\/]+/));
+    return `/${parts.join('/')}`;
+  }
+  return null;
+}
+
+function resolveWikiTargetPath(target: string, documentDir: string | null): string | null {
+  const trimmed = target.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const lastSegment = trimmed.split(/[\\/]/).pop() ?? trimmed;
+  const hasExtension = /\.[^./\\]+$/.test(lastSegment);
+  const withExt = hasExtension ? trimmed : `${trimmed}.md`;
+
+  if (/^[a-zA-Z]:[\\/]/.test(withExt) || withExt.startsWith('/')) {
+    return normalizePathSegments(withExt);
+  }
+  if (!documentDir) {
+    return null;
+  }
+  const trimmedDir = documentDir.trim();
+  if (/^[a-zA-Z]:([\\/]|$)/.test(trimmedDir)) {
+    return normalizePathSegments(`${trimmedDir}\\${withExt}`);
+  }
+  if (trimmedDir.startsWith('/')) {
+    return normalizePathSegments(`${trimmedDir}/${withExt}`);
+  }
+  return null;
+}
+
+function isSameDocumentPath(a: string | null, b: string | null): boolean {
+  if (!a || !b) {
+    return false;
+  }
+  const normA = (normalizePathSegments(a) ?? a).replace(/\\/g, '/');
+  const normB = (normalizePathSegments(b) ?? b).replace(/\\/g, '/');
+  if (/^[a-zA-Z]:\//.test(normA) || /^[a-zA-Z]:\//.test(normB)) {
+    return normA.toLowerCase() === normB.toLowerCase();
+  }
+  return normA === normB;
+}
+
 /**
  * Root ELmark application shell integrating titlebar, sidebar, dual-mode editor,
  * find bar, external-change banner, keyboard shortcuts, and drag-and-drop.
@@ -38,6 +105,7 @@ export function App() {
   });
   const loadedInitialFileRef = useRef<string | null>(null);
   const pendingFolderDirRef = useRef<string | null>(null);
+  const pendingWikiHeadingRef = useRef<string | null>(null);
 
   const [sidebarVisible, setSidebarVisible] = useState(false);
   const [sidebarTab, setSidebarTab] = useState<'files' | 'outline'>('files');
@@ -124,6 +192,37 @@ export function App() {
       return true;
     },
     [loadFolderTree, openFilePath],
+  );
+
+  const handleOpenWikiLink = useCallback(
+    async (target: string, heading?: string) => {
+      const cleanHeading = heading?.trim() || undefined;
+      if (!target.trim()) {
+        if (cleanHeading) {
+          editorHostRef.current?.scrollToHeading(cleanHeading);
+        }
+        return;
+      }
+
+      const resolvedPath = resolveWikiTargetPath(target, doc.dirPath);
+      if (!resolvedPath) {
+        return;
+      }
+
+      if (isSameDocumentPath(resolvedPath, doc.filePath)) {
+        if (cleanHeading) {
+          editorHostRef.current?.scrollToHeading(cleanHeading);
+        }
+        return;
+      }
+
+      pendingWikiHeadingRef.current = cleanHeading ?? null;
+      const opened = await openFileWithDeferredTree(resolvedPath);
+      if (!opened) {
+        pendingWikiHeadingRef.current = null;
+      }
+    },
+    [doc.dirPath, doc.filePath, openFileWithDeferredTree],
   );
 
   const handleExportPdf = useCallback(async () => {
@@ -252,6 +351,16 @@ export function App() {
   useEffect(() => {
     setActiveHeadingIndex(0);
   }, [doc.filePath]);
+
+  // Scroll to deferred wiki-link heading after newly opened document renders.
+  useEffect(() => {
+    const pendingHeading = pendingWikiHeadingRef.current;
+    if (!pendingHeading) {
+      return;
+    }
+    pendingWikiHeadingRef.current = null;
+    editorHostRef.current?.scrollToHeading(pendingHeading);
+  }, [doc.filePath, doc.body]);
 
   // Sync window title and main-process dirty state.
   useEffect(() => {
@@ -519,6 +628,7 @@ export function App() {
             onSourceChange={doc.updateFromSource}
             onActiveHeadingChange={setActiveHeadingIndex}
             onOpenExternalUrl={(url) => void api.openExternalUrl(url)}
+            onOpenWikiLink={(target, heading) => void handleOpenWikiLink(target, heading)}
             headerSlot={
               doc.mode === 'wysiwyg' ? (
                 <FrontmatterBar

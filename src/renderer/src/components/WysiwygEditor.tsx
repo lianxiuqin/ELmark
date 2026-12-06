@@ -51,8 +51,16 @@ import {
   createHtmlViewPlugin,
   createImageViewPlugin,
   inlineHtmlPairPlugin,
-  taskListItemViewPlugin,
+  taskListPlugins,
 } from '../core/milkdownPlugins';
+import {
+  blockSyntaxPlugins,
+  wikiLinkOptionsCtx,
+} from '../core/syntax/blockPlugins';
+import {
+  configureInlineGfm,
+  inlineSyntaxPlugins,
+} from '../core/syntax/inlinePlugins';
 import { LinkBubble } from './LinkBubble';
 import { TableToolbar } from './TableToolbar';
 
@@ -60,6 +68,7 @@ export interface WysiwygEditorHandle {
   insertTable: () => void;
   insertMermaid: () => void;
   scrollToHeadingIndex: (index: number) => void;
+  scrollToHeading: (heading: string) => void;
   getMarkdown: () => string;
   getScrollRatio: () => number;
   setScrollRatio: (ratio: number) => void;
@@ -72,6 +81,7 @@ export interface WysiwygEditorProps {
   onDirtyHint?: () => void;
   onActiveHeadingChange?: (index: number) => void;
   onOpenExternalUrl: (url: string) => void;
+  onOpenWikiLink?: (target: string, heading?: string) => void;
   headerSlot?: ReactNode;
 }
 
@@ -100,6 +110,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       onDirtyHint,
       onActiveHeadingChange,
       onOpenExternalUrl,
+      onOpenWikiLink,
       headerSlot,
     },
     ref,
@@ -124,6 +135,9 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     const onOpenExternalUrlRef = useRef(onOpenExternalUrl);
     onOpenExternalUrlRef.current = onOpenExternalUrl;
 
+    const onOpenWikiLinkRef = useRef(onOpenWikiLink);
+    onOpenWikiLinkRef.current = onOpenWikiLink;
+
     const lastPropMarkdownRef = useRef(markdown);
     const lastSerializedMarkdownRef = useRef(markdown);
     const isSyncingExternalRef = useRef(false);
@@ -147,6 +161,73 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
 
     const linkBubbleVisibleRef = useRef(linkBubble.visible);
     linkBubbleVisibleRef.current = linkBubble.visible;
+
+    const scrollToAnchor = useCallback((rawAnchor: string): boolean => {
+      let decoded = rawAnchor.replace(/^#/, '').trim();
+      try {
+        decoded = decodeURIComponent(decoded);
+      } catch {
+        // Keep raw anchor if URI decoding fails on malformed sequences.
+      }
+      if (!decoded) {
+        return false;
+      }
+
+      const scrollEl = scrollContainerRef.current;
+      const byId = document.getElementById(decoded);
+      if (byId && (!scrollEl || scrollEl.contains(byId))) {
+        byId.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        return true;
+      }
+
+      const proseEl = scrollEl?.querySelector('.ProseMirror');
+      if (proseEl) {
+        const headings = Array.from(
+          proseEl.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6'),
+        );
+        const normalized = decoded.toLowerCase();
+        const matched = headings.find((h) => {
+          const customId = (h.dataset.customId ?? '').trim().toLowerCase();
+          const idAttr = (h.getAttribute('id') ?? '').trim().toLowerCase();
+          const text = (h.textContent ?? '').trim().toLowerCase();
+          const slug = text
+            .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+            .replace(/\s+/g, '-');
+          return (
+            customId === normalized ||
+            idAttr === normalized ||
+            text === normalized ||
+            slug === normalized ||
+            text.replace(/\s+/g, '-') === normalized
+          );
+        });
+        if (matched) {
+          matched.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+          return true;
+        }
+      }
+
+      if (byId) {
+        byId.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        return true;
+      }
+      return false;
+    }, []);
+
+    const openLinkHref = useCallback(
+      (rawHref: string) => {
+        const href = rawHref.trim();
+        if (!href) {
+          return;
+        }
+        if (href.startsWith('#')) {
+          scrollToAnchor(href.slice(1));
+          return;
+        }
+        onOpenExternalUrlRef.current(href);
+      },
+      [scrollToAnchor],
+    );
 
     const computeRelativePosition = useCallback(
       (targetRect: DOMRect, fallbackTop = 12, fallbackLeft = 12) => {
@@ -343,6 +424,14 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         .config((ctx) => {
           ctx.set(rootCtx, host);
           ctx.set(defaultValueCtx, initialMarkdown);
+          configureInlineGfm(ctx);
+          ctx.set(wikiLinkOptionsCtx.key, {
+            getDocumentDir: () => documentDirRef.current,
+            onOpenWikiLink: (target, heading) => {
+              onOpenWikiLinkRef.current?.(target, heading);
+            },
+            registerRefresh,
+          });
           ctx.update(editorViewOptionsCtx, (prev) => ({
             ...prev,
             handleDOMEvents: {
@@ -360,7 +449,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
                 if (event.ctrlKey || event.metaKey) {
                   dismissLinkBubble();
                   if (href) {
-                    onOpenExternalUrlRef.current(href);
+                    openLinkHref(href);
                   }
                   return true;
                 }
@@ -421,13 +510,15 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         })
         .use(commonmark)
         .use(gfm)
+        .use(inlineSyntaxPlugins)
+        .use(blockSyntaxPlugins)
         .use(history)
         .use(clipboard)
         .use(indent)
         .use(listener)
         .use(codeHighlightPlugin)
         .use(codeBlockViewPlugin)
-        .use(taskListItemViewPlugin)
+        .use(taskListPlugins)
         .use(inlineHtmlPairPlugin)
         .use(dirtyHintPlugin)
         .use(htmlPlugin)
@@ -467,7 +558,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           return editor.destroy().catch(() => undefined);
         });
       };
-    }, [openLinkBubbleAtSelection, updateTableToolbarFromEditor]);
+    }, [openLinkBubbleAtSelection, openLinkHref, updateTableToolbarFromEditor]);
 
     useEffect(() => {
       const prevProp = lastPropMarkdownRef.current;
@@ -670,6 +761,9 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
             target.scrollIntoView({ behavior: 'smooth', block: 'start' });
           }
         },
+        scrollToHeading: (heading: string) => {
+          scrollToAnchor(heading);
+        },
         getMarkdown: () => {
           const editor = editorRef.current;
           if (!editor || editor.status !== EditorStatus.Created) {
@@ -694,7 +788,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           el.scrollTop = clamped * maxScroll;
         },
       }),
-      [runProseCommand],
+      [runProseCommand, scrollToAnchor],
     );
 
     const handleApplyLink = useCallback(
@@ -794,7 +888,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           onApply={handleApplyLink}
           onOpenExternal={(href) => {
             if (href) {
-              onOpenExternalUrlRef.current(href);
+              openLinkHref(href);
             }
           }}
           onClose={() => {

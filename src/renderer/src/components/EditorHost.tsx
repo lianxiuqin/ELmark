@@ -13,6 +13,7 @@ export interface EditorHostHandle {
   insertTable: () => void;
   insertMermaid: () => void;
   scrollToHeadingIndex: (index: number) => void;
+  scrollToHeading: (heading: string) => void;
   findInSource: (query: string, forward?: boolean, findNext?: boolean) => FindResult;
   getMarkdown: () => string;
 }
@@ -27,6 +28,7 @@ export interface EditorHostProps {
   onSourceChange: (nextRaw: string) => void;
   onActiveHeadingChange: (index: number) => void;
   onOpenExternalUrl: (url: string) => void;
+  onOpenWikiLink?: (target: string, heading?: string) => void;
   headerSlot?: ReactNode;
 }
 
@@ -51,6 +53,7 @@ export const EditorHost = forwardRef<EditorHostHandle, EditorHostProps>(
       onSourceChange,
       onActiveHeadingChange,
       onOpenExternalUrl,
+      onOpenWikiLink,
       headerSlot,
     },
     ref,
@@ -130,6 +133,11 @@ export const EditorHost = forwardRef<EditorHostHandle, EditorHostProps>(
             wysiwygRef.current?.scrollToHeadingIndex(index);
           }
         },
+        scrollToHeading: (heading: string) => {
+          if (modeRef.current === 'wysiwyg') {
+            wysiwygRef.current?.scrollToHeading?.(heading);
+          }
+        },
         findInSource: (query: string, forward = true, findNext = false) => {
           if (modeRef.current !== 'source' || !sourceRef.current) {
             return EMPTY_FIND_RESULT;
@@ -165,6 +173,7 @@ export const EditorHost = forwardRef<EditorHostHandle, EditorHostProps>(
             onDirtyHint={onDirtyHint}
             onActiveHeadingChange={onActiveHeadingChange}
             onOpenExternalUrl={onOpenExternalUrl}
+            onOpenWikiLink={onOpenWikiLink}
             headerSlot={headerSlot}
           />
         ) : (

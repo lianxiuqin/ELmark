@@ -1,16 +1,20 @@
 import type { MilkdownPlugin } from '@milkdown/kit/ctx';
 import {
+  bulletListSchema,
   codeBlockSchema,
   htmlSchema,
   imageSchema,
   listItemSchema,
 } from '@milkdown/kit/preset/commonmark';
+import { InputRule } from '@milkdown/kit/prose/inputrules';
 import type { Node as ProseNode } from '@milkdown/kit/prose/model';
+import { splitListItem } from '@milkdown/kit/prose/schema-list';
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state';
 import { isInTable, selectedRect } from '@milkdown/kit/prose/tables';
+import { findWrapping } from '@milkdown/kit/prose/transform';
 import type { EditorView, NodeView } from '@milkdown/kit/prose/view';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
-import { $prose, $view } from '@milkdown/kit/utils';
+import { $inputRule, $nodeSchema, $prose, $remark, $shortcut, $view } from '@milkdown/kit/utils';
 import { isHtmlCommentOnly, sanitizeReadingHtml } from './htmlSanitizer';
 import { resolveImageSrc } from './localImageUrl';
 import { ensureLowlightLoaded, getLowlightSync } from './lowlightLoader';
@@ -965,6 +969,447 @@ export const taskListItemViewPlugin = $view(
     };
   },
 );
+
+const EMPTY_TASK_LIST_RE = /^\[([ xX])\]$/;
+const TASK_LIST_INPUT_RE = /^\[([ xX])\]\s$/;
+const TABLE_CELL_CHECKBOX_RE = /(?:^|(?<=\s))\[([ xX])\](?=\s|$)/g;
+const INLINE_CHECKBOX_INPUT_RE = /(?:^|\s)(\[([ xX])\])\s$/;
+const TABLE_CELL_SKIP_TYPES = new Set([
+  'code',
+  'inlineCode',
+  'math',
+  'inlineMath',
+  'html',
+  'link',
+  'wikiLink',
+  'inlineCheckbox',
+]);
+
+interface TaskMdastNode {
+  type: string;
+  checked?: boolean | null;
+  value?: string;
+  children?: TaskMdastNode[];
+}
+
+interface UnifiedProcessorLike {
+  data: () => Record<string, unknown>;
+}
+
+function registerTaskToMarkdownExtension(
+  processor: unknown,
+  extension: Record<string, unknown>,
+): void {
+  const proc = processor as UnifiedProcessorLike | undefined;
+  if (!proc || typeof proc.data !== 'function') {
+    return;
+  }
+  const data = proc.data();
+  const list =
+    (data.toMarkdownExtensions as Record<string, unknown>[] | undefined) ?? [];
+  data.toMarkdownExtensions = list;
+  list.push(extension);
+}
+
+function splitTableCellCheckboxes(value: string): TaskMdastNode[] | null {
+  TABLE_CELL_CHECKBOX_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let lastIndex = 0;
+  const parts: TaskMdastNode[] = [];
+  let changed = false;
+
+  while ((match = TABLE_CELL_CHECKBOX_RE.exec(value)) !== null) {
+    changed = true;
+    if (match.index > lastIndex) {
+      parts.push({ type: 'text', value: value.slice(lastIndex, match.index) });
+    }
+    parts.push({
+      type: 'inlineCheckbox',
+      checked: match[1].toLowerCase() === 'x',
+    });
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (!changed) {
+    return null;
+  }
+  if (lastIndex < value.length) {
+    parts.push({ type: 'text', value: value.slice(lastIndex) });
+  }
+  return parts;
+}
+
+function transformTableCellCheckboxes(node: TaskMdastNode, inTableCell = false): void {
+  if (TABLE_CELL_SKIP_TYPES.has(node.type) || !Array.isArray(node.children)) {
+    return;
+  }
+  const insideCell = inTableCell || node.type === 'tableCell';
+
+  if (!insideCell) {
+    for (const child of node.children) {
+      transformTableCellCheckboxes(child, false);
+    }
+    return;
+  }
+
+  const nextChildren: TaskMdastNode[] = [];
+  for (const child of node.children) {
+    if (child.type === 'text' && typeof child.value === 'string') {
+      const split = splitTableCellCheckboxes(child.value);
+      if (split) {
+        nextChildren.push(...split);
+      } else {
+        nextChildren.push(child);
+      }
+      continue;
+    }
+    transformTableCellCheckboxes(child, true);
+    nextChildren.push(child);
+  }
+  node.children = nextChildren;
+}
+
+/**
+ * Parses `[ ]` / `[x]` / `[X]` inside Markdown table cells into `inlineCheckbox`
+ * nodes and serializes them back without escaping `[` / `]`.
+ */
+export const tableCellCheckboxRemarkPlugin = $remark(
+  'remarkTableCellCheckbox',
+  () => {
+    return function remarkTableCellCheckbox(this: unknown) {
+      registerTaskToMarkdownExtension(this, {
+        handlers: {
+          inlineCheckbox(node: TaskMdastNode) {
+            return node.checked ? '[x]' : '[ ]';
+          },
+        },
+      });
+      return (tree: unknown) => {
+        transformTableCellCheckboxes(tree as TaskMdastNode);
+      };
+    };
+  },
+);
+
+/**
+ * Inline atom node representing a clickable `[ ]` / `[x]` checkbox inside table cells.
+ */
+export const inlineCheckboxSchema = $nodeSchema('inline_checkbox', () => ({
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  attrs: {
+    checked: {
+      default: false,
+      validate: 'boolean',
+    },
+  },
+  parseDOM: [
+    {
+      tag: 'span[data-type="inline_checkbox"]',
+      getAttrs: (dom) => {
+        if (!(dom instanceof HTMLElement)) {
+          return false;
+        }
+        return {
+          checked: dom.dataset.checked === 'true',
+        };
+      },
+    },
+  ],
+  toDOM: (node) => {
+    const checked = Boolean(node.attrs.checked);
+    return [
+      'span',
+      {
+        class: 'elmark-inline-checkbox',
+        'data-type': 'inline_checkbox',
+        'data-checked': String(checked),
+      },
+      [
+        'input',
+        {
+          type: 'checkbox',
+          class: 'elmark-task-checkbox elmark-inline-checkbox-input',
+          ...(checked ? { checked: 'checked' } : {}),
+        },
+      ],
+    ];
+  },
+  parseMarkdown: {
+    match: (node) => node.type === 'inlineCheckbox',
+    runner: (state, node, type) => {
+      state.addNode(type, {
+        checked: Boolean((node as unknown as TaskMdastNode).checked),
+      });
+    },
+  },
+  toMarkdown: {
+    match: (node) => node.type.name === 'inline_checkbox',
+    runner: (state, node) => {
+      state.addNode('inlineCheckbox', undefined, undefined, {
+        checked: Boolean(node.attrs.checked),
+      });
+    },
+  },
+}));
+
+/**
+ * Interactive NodeView for `inline_checkbox` inside Markdown table cells.
+ */
+export const inlineCheckboxViewPlugin = $view(
+  inlineCheckboxSchema.node,
+  () => (initialNode, view, getPos): NodeView => {
+    let currentNode = initialNode;
+
+    const dom = document.createElement('span');
+    dom.className = 'elmark-inline-checkbox';
+    dom.dataset.type = 'inline_checkbox';
+    dom.contentEditable = 'false';
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'elmark-task-checkbox elmark-inline-checkbox-input';
+    checkbox.contentEditable = 'false';
+    checkbox.setAttribute('aria-label', '切换表格复选框状态');
+
+    const syncChecked = (node: ProseNode): void => {
+      const checked = Boolean(node.attrs.checked);
+      dom.dataset.checked = String(checked);
+      checkbox.checked = checked;
+    };
+
+    syncChecked(initialNode);
+    dom.appendChild(checkbox);
+
+    checkbox.addEventListener('mousedown', (event) => {
+      event.stopPropagation();
+    });
+
+    checkbox.addEventListener('change', (event) => {
+      event.stopPropagation();
+      const pos = getPos();
+      if (typeof pos !== 'number') {
+        return;
+      }
+      const latestNode = view.state.doc.nodeAt(pos);
+      if (!latestNode || latestNode.type.name !== 'inline_checkbox') {
+        return;
+      }
+      const nextChecked = checkbox.checked;
+      if (Boolean(latestNode.attrs.checked) === nextChecked) {
+        return;
+      }
+      view.dispatch(
+        view.state.tr.setNodeMarkup(pos, undefined, {
+          ...latestNode.attrs,
+          checked: nextChecked,
+        }),
+      );
+    });
+
+    return {
+      dom,
+      update(nextNode) {
+        if (nextNode.type !== currentNode.type) {
+          return false;
+        }
+        currentNode = nextNode;
+        syncChecked(nextNode);
+        return true;
+      },
+      stopEvent(event) {
+        return event.target === checkbox || dom.contains(event.target as Node);
+      },
+      ignoreMutation() {
+        return true;
+      },
+    };
+  },
+);
+
+/**
+ * Converts typed `[ ] `, `[x] `, or `[X] ` inside table cells into `inline_checkbox`.
+ */
+export const inlineCheckboxInputRule = $inputRule((ctx) => {
+  return new InputRule(INLINE_CHECKBOX_INPUT_RE, (state, match, start, end) => {
+    const $start = state.doc.resolve(start);
+    if ($start.parent.type.spec.code) {
+      return null;
+    }
+    const codeMark = state.schema.marks.inlineCode ?? state.schema.marks.code;
+    if (codeMark && (state.storedMarks?.some((m) => m.type === codeMark) || state.doc.rangeHasMark(start, end, codeMark))) {
+      return null;
+    }
+
+    let inTableCell = false;
+    for (let d = $start.depth; d > 0; d -= 1) {
+      const name = $start.node(d).type.name;
+      if (name === 'table_cell' || name === 'table_header') {
+        inTableCell = true;
+        break;
+      }
+    }
+    if (!inTableCell) {
+      return null;
+    }
+
+    const tokenStart = end - match[1].length;
+    const checked = match[2].toLowerCase() === 'x';
+    return state.tr.replaceWith(
+      tokenStart,
+      end,
+      inlineCheckboxSchema.type(ctx).create({ checked }),
+    );
+  });
+});
+
+function normalizeEmptyTaskItems(node: TaskMdastNode): void {
+  if (!Array.isArray(node.children)) {
+    return;
+  }
+  for (const child of node.children) {
+    if (child.type === 'listItem' && child.checked == null && Array.isArray(child.children)) {
+      const first = child.children[0];
+      if (
+        first &&
+        first.type === 'paragraph' &&
+        Array.isArray(first.children) &&
+        first.children.length === 1 &&
+        first.children[0].type === 'text' &&
+        typeof first.children[0].value === 'string'
+      ) {
+        const match = EMPTY_TASK_LIST_RE.exec(first.children[0].value.trim());
+        if (match) {
+          child.checked = match[1].toLowerCase() === 'x';
+          first.children = [];
+        }
+      }
+    }
+    if (child.type !== 'code') {
+      normalizeEmptyTaskItems(child);
+    }
+  }
+}
+
+/**
+ * Normalizes empty `- [ ]` / `- [x]` list items that `remark-gfm` leaves as
+ * unchecked plain bullets when no trailing task label follows the checkbox.
+ */
+export const emptyTaskListRemarkPlugin = $remark('remarkEmptyTaskList', () => {
+  return () => (tree: unknown) => {
+    normalizeEmptyTaskItems(tree as TaskMdastNode);
+  };
+});
+
+/**
+ * Supports typing `[ ] `, `[x] `, or `[X] ` either inside an existing list item
+ * (including uppercase `[X]`) or directly at the start of a plain paragraph.
+ */
+export const taskListCompatInputRule = $inputRule((ctx) => {
+  return new InputRule(TASK_LIST_INPUT_RE, (state, match, start, end) => {
+    const $start = state.doc.resolve(start);
+    if ($start.parent.type.name !== 'paragraph' || start !== $start.start()) {
+      return null;
+    }
+    if ($start.parent.type.spec.code) {
+      return null;
+    }
+
+    const checked = match[1].toLowerCase() === 'x';
+
+    for (let d = $start.depth; d > 0; d -= 1) {
+      const ancestor = $start.node(d);
+      if (ancestor.type.name === 'list_item') {
+        if (ancestor.attrs.checked != null) {
+          return null;
+        }
+        const listItemPos = $start.before(d);
+        return state.tr
+          .deleteRange(start, end)
+          .setNodeMarkup(listItemPos, undefined, {
+            ...ancestor.attrs,
+            checked,
+          });
+      }
+    }
+
+    const tr = state.tr.deleteRange(start, end);
+    const mappedStart = tr.mapping.map(start);
+    const $mapped = tr.doc.resolve(mappedStart);
+    const range = $mapped.blockRange($mapped);
+    if (!range) {
+      return null;
+    }
+
+    const bulletWrapping = findWrapping(range, bulletListSchema.type(ctx));
+    if (!bulletWrapping) {
+      return null;
+    }
+
+    const listItemType = listItemSchema.type(ctx);
+    const wrappers = bulletWrapping.map((entry) =>
+      entry.type === listItemType
+        ? {
+            type: listItemType,
+            attrs: {
+              label: '•',
+              listType: 'bullet',
+              spread: false,
+              checked,
+            },
+          }
+        : entry,
+    );
+
+    return tr.wrap(range, wrappers);
+  });
+});
+
+/**
+ * Continues GFM task lists with an unchecked `- [ ]` item when pressing Enter
+ * inside a non-empty task item (empty items still fall through to lift/exit).
+ */
+export const taskListEnterShortcut = $shortcut((ctx) => ({
+  Enter: (state, dispatch) => {
+    const { selection } = state;
+    if (!selection.empty) {
+      return false;
+    }
+    const { $from } = selection;
+    if ($from.depth < 2 || $from.parent.content.size === 0) {
+      return false;
+    }
+    const parentItem = $from.node(-1);
+    if (
+      parentItem.type.name !== 'list_item' ||
+      parentItem.attrs.checked === null ||
+      parentItem.attrs.checked === undefined
+    ) {
+      return false;
+    }
+    return splitListItem(listItemSchema.type(ctx), {
+      ...parentItem.attrs,
+      checked: false,
+    })(state, dispatch);
+  },
+}));
+
+/**
+ * Complete task-list plugin bundle: empty `- [ ]` remark normalization,
+ * interactive checkbox NodeView, standalone/list `[ ] ` input rule, and Enter continuation.
+ */
+export const taskListPlugins: MilkdownPlugin[] = [
+  emptyTaskListRemarkPlugin,
+  taskListItemViewPlugin,
+  taskListCompatInputRule,
+  taskListEnterShortcut,
+  tableCellCheckboxRemarkPlugin,
+  inlineCheckboxSchema,
+  inlineCheckboxViewPlugin,
+  inlineCheckboxInputRule,
+].flat();
 
 /**
  * Lightweight ProseMirror plugin that notifies immediately (0ms) when a non-sync

@@ -6,6 +6,7 @@ files:
   - "out/**/*"
   - "package.json"
   - "resources/**/*"
+afterPack: build/afterPack.cjs
 win:
   icon: build/icon.ico
   signAndEditExecutable: false
@@ -17,6 +18,7 @@ win:
       arch:
         - x64
 nsis:
+  include: build/installer.nsh
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true

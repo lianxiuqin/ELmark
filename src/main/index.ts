@@ -8,6 +8,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  nativeImage,
   net,
   protocol,
   screen,
@@ -250,13 +251,39 @@ function dispatchMenuAction(win: BrowserWindow | null, action: MenuAction): void
   }
 }
 
+function resolveWindowIcon(): Electron.NativeImage | string | undefined {
+  const candidates =
+    process.platform === 'win32'
+      ? [
+          join(__dirname, '../../resources/icon.ico'),
+          join(__dirname, '../../resources/icon.png'),
+          join(process.resourcesPath, 'resources/icon.ico'),
+        ]
+      : [
+          join(__dirname, '../../resources/icon.png'),
+          join(__dirname, '../../resources/icon.ico'),
+          join(process.resourcesPath, 'resources/icon.png'),
+        ];
+
+  for (const candidate of candidates) {
+    if (!fsSync.existsSync(candidate)) {
+      continue;
+    }
+    const img = nativeImage.createFromPath(candidate);
+    if (!img.isEmpty()) {
+      return img;
+    }
+    return candidate;
+  }
+  return undefined;
+}
+
 function createMainWindow(initialFile?: string | null): BrowserWindow {
   if (initialFile) {
     preloadMarkdownFile(initialFile);
   }
   const savedState = loadWindowState();
-  const windowIconPath = join(__dirname, '../../resources/icon.png');
-  const windowIcon = fsSync.existsSync(windowIconPath) ? windowIconPath : undefined;
+  const windowIcon = resolveWindowIcon();
   const win = new BrowserWindow({
     width: savedState.width,
     height: savedState.height,
@@ -811,6 +838,9 @@ if (!gotSingleInstanceLock) {
   });
 
   app.whenReady().then(() => {
+    if (process.platform === 'win32') {
+      app.setAppUserModelId('com.elmark.desktop');
+    }
     registerProtocolHandlers();
     registerCspHeaders();
     registerIpcHandlers();
