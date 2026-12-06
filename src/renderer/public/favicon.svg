@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Deep editorial slate-ink background -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#243146" />
+      <stop offset="55%" stop-color="#172030" />
+      <stop offset="100%" stop-color="#0D131F" />
+    </linearGradient>
+
+    <!-- Subtle top-left ambient glow -->
+    <radialGradient id="topGlow" cx="25%" cy="18%" r="65%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Accent gradient for Markdown downward arrow -->
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#60A5FA" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+
+    <!-- Crisp paper-white gradient for the M mark -->
+    <linearGradient id="markGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#E2E8F0" />
+    </linearGradient>
+
+    <!-- Soft drop shadow for foreground glyph -->
+    <filter id="glyphShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#020617" flood-opacity="0.45" />
+    </filter>
+  </defs>
+
+  <!-- Rounded-square app icon container -->
+  <rect x="64" y="64" width="896" height="896" rx="208" fill="url(#bgGrad)" />
+  <rect x="64" y="64" width="896" height="896" rx="208" fill="url(#topGlow)" />
+
+  <!-- Subtle inner border for crisp edge definition on both light & dark themes -->
+  <rect
+    x="70"
+    y="70"
+    width="884"
+    height="884"
+    rx="202"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-opacity="0.12"
+    stroke-width="6"
+  />
+
+  <!-- Subtle editorial header rule aligned with glyph margins -->
+  <rect x="186" y="228" width="204" height="22" rx="11" fill="#94A3B8" fill-opacity="0.32" />
+  <circle cx="824" cy="239" r="13" fill="#38BDF8" fill-opacity="0.8" />
+
+  <!-- Foreground Markdown "M↓" glyph (horizontally centered: 186..838) -->
+  <g filter="url(#glyphShadow)">
+    <!-- Bold geometric "M" (186..536) -->
+    <path
+      d="M 186 712 L 186 372 C 186 352 202 338 220 338 C 233 338 244 344 252 355 L 361 510 L 470 355 C 478 344 489 338 502 338 C 520 338 536 352 536 372 L 536 712 C 536 732 520 748 500 748 C 480 748 464 732 464 712 L 464 490 L 390 595 C 383 605 373 611 361 611 C 349 611 339 605 332 595 L 258 490 L 258 712 C 258 732 242 748 222 748 C 202 748 186 732 186 712 Z"
+      fill="url(#markGrad)"
+    />
+
+    <!-- Crisp downward Markdown arrow (↓) (574..838, center 706) -->
+    <path
+      d="M 706 338 C 726 338 742 354 742 374 L 742 604 L 786 560 C 800 546 823 546 837 560 C 851 574 851 597 837 611 L 732 716 C 718 730 694 730 680 716 L 575 611 C 561 597 561 574 575 560 C 589 546 612 546 626 560 L 670 604 L 670 374 C 670 354 686 338 706 338 Z"
+      fill="url(#accentGrad)"
+    />
+  </g>
+</svg>

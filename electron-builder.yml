@@ -5,7 +5,9 @@ directories:
 files:
   - "out/**/*"
   - "package.json"
+  - "resources/**/*"
 win:
+  icon: build/icon.ico
   signAndEditExecutable: false
   target:
     - target: nsis
@@ -19,12 +21,17 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
   artifactName: "ELmark-Setup-${version}.exe"
   uninstallDisplayName: "ELmark ${version}"
 fileAssociations:
   - ext: md
     name: Markdown Document
     description: Markdown Document
+    icon: build/icon.ico
   - ext: markdown
     name: Markdown Document
     description: Markdown Document
+    icon: build/icon.ico
