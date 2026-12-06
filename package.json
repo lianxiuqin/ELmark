@@ -20,15 +20,18 @@
     "@milkdown/react": "^7.19.1",
     "dompurify": "^3.2.4",
     "highlight.js": "^11.11.1",
+    "katex": "^0.19.1",
     "lowlight": "^3.3.0",
     "mermaid": "^11.4.1",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "remark-math": "^6.0.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.2.0",
     "@types/dompurify": "^3.2.0",
+    "@types/katex": "^0.16.8",
     "@types/node": "^22.13.5",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
