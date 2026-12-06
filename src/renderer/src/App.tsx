@@ -37,6 +37,7 @@ export function App() {
     getLiveWysiwygMarkdown: () => editorHostRef.current?.getMarkdown() ?? null,
   });
   const loadedInitialFileRef = useRef<string | null>(null);
+  const pendingFolderDirRef = useRef<string | null>(null);
 
   const [sidebarVisible, setSidebarVisible] = useState(false);
   const [sidebarTab, setSidebarTab] = useState<'files' | 'outline'>('files');
@@ -50,6 +51,9 @@ export function App() {
 
   const modeRef = useRef(doc.mode);
   modeRef.current = doc.mode;
+
+  const sidebarVisibleRef = useRef(sidebarVisible);
+  sidebarVisibleRef.current = sidebarVisible;
 
   const fileNameRef = useRef(doc.fileName);
   fileNameRef.current = doc.fileName;
@@ -92,6 +96,7 @@ export function App() {
       if (!result) {
         return;
       }
+      pendingFolderDirRef.current = null;
       setFolderName(getPathBaseName(result.dirPath));
       setTree(result.tree);
       setSidebarVisible(true);
@@ -100,6 +105,26 @@ export function App() {
       // Ignore folder open errors cleanly without unhandled promise rejection.
     }
   }, [api]);
+
+  const openFileWithDeferredTree = useCallback(
+    async (targetPath: string) => {
+      const opened = await openFilePath(targetPath);
+      if (!opened) {
+        return false;
+      }
+      const parentDir = getDirName(targetPath);
+      if (parentDir) {
+        if (sidebarVisibleRef.current) {
+          pendingFolderDirRef.current = null;
+          void loadFolderTree(parentDir);
+        } else {
+          pendingFolderDirRef.current = parentDir;
+        }
+      }
+      return true;
+    },
+    [loadFolderTree, openFilePath],
+  );
 
   const handleExportPdf = useCallback(async () => {
     const suggested =
@@ -181,7 +206,12 @@ export function App() {
         }
         const parentDir = getDirName(initialPath);
         if (parentDir) {
-          await loadFolderTree(parentDir);
+          if (sidebarVisibleRef.current) {
+            pendingFolderDirRef.current = null;
+            await loadFolderTree(parentDir);
+          } else {
+            pendingFolderDirRef.current = parentDir;
+          }
         }
       } catch {
         // Leave clean untitled document if initial file startup fails.
@@ -193,6 +223,16 @@ export function App() {
     // Run once on initial mount (safe under React StrictMode double-effect).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Load deferred parent folder tree only when sidebar is opened.
+  useEffect(() => {
+    if (!sidebarVisible || !pendingFolderDirRef.current) {
+      return;
+    }
+    const dir = pendingFolderDirRef.current;
+    pendingFolderDirRef.current = null;
+    void loadFolderTree(dir);
+  }, [loadFolderTree, sidebarVisible]);
 
   // Re-run active search when switching between WYSIWYG and Source modes.
   useEffect(() => {
@@ -296,10 +336,15 @@ export function App() {
       }
     });
 
+    const unsubOpenFile = api.onOpenFile?.((filePath) => {
+      void openFileWithDeferredTree(filePath);
+    });
+
     return () => {
       unsubMenu();
       unsubExternal();
       unsubFind();
+      unsubOpenFile?.();
     };
   }, [
     api,
@@ -307,6 +352,7 @@ export function App() {
     handleOpenFolder,
     markExternalChange,
     openFileDialog,
+    openFileWithDeferredTree,
     openFindBar,
     openNew,
     saveFile,

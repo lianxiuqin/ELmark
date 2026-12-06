@@ -181,8 +181,10 @@ describe('WysiwygEditor integration', () => {
     expect(htmlBlock?.innerHTML).toContain('<details');
     expect(htmlBlock?.innerHTML).not.toContain('<script');
 
-    // Syntax highlighting decoration applied inside standard code block
-    expect(container.querySelector('.elmark-code-block .hljs-keyword')).not.toBeNull();
+    // Syntax highlighting decoration applied asynchronously after lazy-loading lowlight
+    await waitFor(() => {
+      expect(container.querySelector('.elmark-code-block .hljs-keyword')).not.toBeNull();
+    });
 
     // Standard code block language input is hidden by default and reveals on hover/focus
     const codeBlockEl = container.querySelector('.elmark-code-block') as HTMLElement;

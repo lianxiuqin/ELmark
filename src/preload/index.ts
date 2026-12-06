@@ -56,6 +56,11 @@ const elmarkApi: ElmarkApi = {
   confirmClose: (allowClose: boolean) =>
     ipcRenderer.send(IPC_CHANNELS.WINDOW_CLOSE_CONFIRM, allowClose),
   getInitialFile: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_INITIAL_FILE),
+  onOpenFile: (cb: (filePath: string) => void) => {
+    const unsub = subscribeChannel<string>(IPC_CHANNELS.APP_OPEN_FILE, cb);
+    ipcRenderer.send(IPC_CHANNELS.APP_RENDERER_READY);
+    return unsub;
+  },
   newWindow: () => ipcRenderer.send(IPC_CHANNELS.WINDOW_NEW),
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
 };

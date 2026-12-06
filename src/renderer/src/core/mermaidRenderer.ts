@@ -1,22 +1,34 @@
-import mermaid from 'mermaid';
+type MermaidApi = typeof import('mermaid').default;
 
 export type MermaidRenderResult =
   | { ok: true; svg: string }
   | { ok: false; error: string };
 
+let mermaidModulePromise: Promise<MermaidApi> | null = null;
 let mermaidInitialized = false;
 let renderSequence = 0;
 
-function ensureMermaidInitialized(): void {
-  if (mermaidInitialized) {
-    return;
+async function getMermaid(): Promise<MermaidApi> {
+  if (!mermaidModulePromise) {
+    mermaidModulePromise = import('mermaid')
+      .then((mod) => {
+        const api = mod.default;
+        if (!mermaidInitialized) {
+          api.initialize({
+            startOnLoad: false,
+            theme: 'default',
+            securityLevel: 'strict',
+          });
+          mermaidInitialized = true;
+        }
+        return api;
+      })
+      .catch((error) => {
+        mermaidModulePromise = null;
+        throw error;
+      });
   }
-  mermaid.initialize({
-    startOnLoad: false,
-    theme: 'default',
-    securityLevel: 'strict',
-  });
-  mermaidInitialized = true;
+  return mermaidModulePromise;
 }
 
 function sanitizeIdSeed(idSeed: string): string {
@@ -44,11 +56,11 @@ export async function renderMermaidDiagram(
     return { ok: false, error: 'Mermaid 代码不能为空' };
   }
 
-  ensureMermaidInitialized();
   renderSequence += 1;
   const renderId = `elmark-mermaid-${sanitizeIdSeed(idSeed)}-${renderSequence}`;
 
   try {
+    const mermaid = await getMermaid();
     await mermaid.parse(code);
     const { svg } = await mermaid.render(renderId, code);
     return { ok: true, svg };

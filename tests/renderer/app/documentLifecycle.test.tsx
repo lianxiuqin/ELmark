@@ -333,16 +333,19 @@ describe('App integration', () => {
     await waitFor(() => {
       expect(screen.getByText('a.md')).toBeTruthy();
     });
-    expect(api.readFolderTree).toHaveBeenCalledWith('E:\\docs');
+    expect(api.readFolderTree).not.toHaveBeenCalled();
     expect(document.title).toBe('a.md — ELmark');
 
     // FrontmatterBar is rendered inside the scrollable editor canvas in WYSIWYG mode
     const scrollHost = document.querySelector('.elmark-editor-scroll');
     expect(scrollHost?.querySelector('.elmark-frontmatter')).not.toBeNull();
 
-    // Toggle sidebar via Ctrl+Shift+L
+    // Toggle sidebar via Ctrl+Shift+L -> deferred parent folder tree loads on demand
     fireEvent.keyDown(window, { key: 'L', ctrlKey: true, shiftKey: true });
     expect(screen.getByRole('tab', { name: '文件' })).toBeTruthy();
+    await waitFor(() => {
+      expect(api.readFolderTree).toHaveBeenCalledWith('E:\\docs');
+    });
 
     // Toggle source mode via Ctrl+/
     fireEvent.keyDown(window, { key: '/', ctrlKey: true });
@@ -446,5 +449,44 @@ describe('App integration', () => {
     });
     expect(api.readFile).toHaveBeenCalledTimes(1);
     expect(api.readFile).toHaveBeenCalledWith('E:\\docs\\a.md');
+  });
+
+  it('opens files pushed via onOpenFile (second-instance routing) and defers folder tree until sidebar opens', async () => {
+    let openFileCallback: ((filePath: string) => void) | null = null;
+    const api = createMockApi({
+      getInitialFile: vi.fn().mockResolvedValue(null),
+      onOpenFile: vi.fn((cb) => {
+        openFileCallback = cb;
+        return () => {};
+      }),
+      readFile: vi.fn().mockResolvedValue({
+        filePath: 'E:\\notes\\second.md',
+        fileName: 'second.md',
+        dirPath: 'E:\\notes',
+        content: '# From Second Instance',
+      }),
+      readFolderTree: vi.fn().mockResolvedValue([
+        { name: 'second.md', path: 'E:\\notes\\second.md', type: 'file' },
+      ]),
+    });
+    window.elmark = api;
+
+    render(<App />);
+    expect(api.onOpenFile).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      openFileCallback?.('E:\\notes\\second.md');
+    });
+
+    await waitFor(() => {
+      expect(document.title).toBe('second.md — ELmark');
+    });
+    expect(api.readFile).toHaveBeenCalledWith('E:\\notes\\second.md');
+    expect(api.readFolderTree).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: 'L', ctrlKey: true, shiftKey: true });
+    await waitFor(() => {
+      expect(api.readFolderTree).toHaveBeenCalledWith('E:\\notes');
+    });
   });
 });

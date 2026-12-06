@@ -21,6 +21,7 @@ import {
   type DiscardChoice,
   type FindResult,
   type MenuAction,
+  type OpenedFile,
 } from '../shared/ipc';
 import {
   isMarkdownFile,
@@ -33,6 +34,11 @@ import { decodeLocalAssetUrl, LOCAL_PROTOCOL_SCHEME } from './localProtocol';
 import { buildCspHeader } from './csp';
 import { buildAppMenuTemplate } from './menu';
 import { exportWindowToPdf } from './pdfExport';
+import {
+  extractMarkdownFileArg,
+  normalizePathForCompare,
+  WindowFileRegistry,
+} from './startupArgs';
 
 interface WindowState {
   width: number;
@@ -58,32 +64,98 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-function extractInitialMarkdownArg(argv: string[]): string | null {
-  for (const arg of argv.slice(1)) {
-    if (!arg || arg.startsWith('-')) {
-      continue;
-    }
-    if (!isMarkdownFile(arg)) {
-      continue;
-    }
-    const resolved = path.resolve(arg);
-    try {
-      if (fsSync.statSync(resolved).isFile()) {
-        return resolved;
-      }
-    } catch {
-      // Ignore nonexistent CLI file arguments.
-    }
-  }
-  return null;
-}
-
 const isSmokeTest = process.argv.includes('--smoke-test');
-const initialCliFile: string | null = extractInitialMarkdownArg(process.argv);
-const windowInitialFiles = new Map<number, string>();
+const gotSingleInstanceLock = isSmokeTest ? true : app.requestSingleInstanceLock();
+const initialCliFile: string | null = extractMarkdownFileArg(process.argv);
+const pendingBeforeReadyFiles: string[] = [];
+const windowFileRegistry = new WindowFileRegistry();
+const preloadedInitialFiles = new Map<
+  string,
+  { promise: Promise<OpenedFile | null>; createdAt: number }
+>();
+const PRELOAD_TTL_MS = 15_000;
+const SHOW_FAILSAFE_MS = 1500;
 const dirtyWindows = new Set<number>();
 const closingWindows = new Set<number>();
 const windowWatchers = new Map<number, DocumentFileWatcher>();
+
+function preloadMarkdownFile(filePath: string): void {
+  const key = normalizePathForCompare(filePath);
+  const existing = preloadedInitialFiles.get(key);
+  if (existing && Date.now() - existing.createdAt < PRELOAD_TTL_MS) {
+    return;
+  }
+  const promise = readMarkdownFile(filePath).catch(() => null);
+  preloadedInitialFiles.set(key, { promise, createdAt: Date.now() });
+}
+
+function focusWindow(win: BrowserWindow): void {
+  if (win.isDestroyed()) {
+    return;
+  }
+  if (win.isMinimized()) {
+    win.restore();
+  }
+  if (!win.isVisible()) {
+    win.show();
+  }
+  win.focus();
+}
+
+function openFileInApp(filePath: string | null): void {
+  if (!app.isReady()) {
+    if (filePath) {
+      const normalized = normalizePathForCompare(filePath);
+      const alreadyQueued = pendingBeforeReadyFiles.some(
+        (item) => normalizePathForCompare(item) === normalized,
+      );
+      if (!alreadyQueued) {
+        pendingBeforeReadyFiles.push(path.resolve(filePath));
+      }
+    }
+    return;
+  }
+
+  const aliveWindows = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
+  const aliveIds = aliveWindows.map((w) => w.webContents.id);
+
+  if (filePath) {
+    const resolved = path.resolve(filePath);
+    const existingId = windowFileRegistry.findWindowWithFile(resolved, aliveIds);
+    if (existingId !== null) {
+      const existingWin = aliveWindows.find((w) => w.webContents.id === existingId);
+      if (existingWin) {
+        focusWindow(existingWin);
+        return;
+      }
+    }
+
+    const cleanId = windowFileRegistry.findCleanUntitledWindow(aliveIds, dirtyWindows);
+    if (cleanId !== null) {
+      const cleanWin = aliveWindows.find((w) => w.webContents.id === cleanId);
+      if (cleanWin) {
+        preloadMarkdownFile(resolved);
+        const decision = windowFileRegistry.queueOrDeliver(cleanId, resolved);
+        if (decision === 'deliver' && !cleanWin.webContents.isDestroyed()) {
+          cleanWin.webContents.send(IPC_CHANNELS.APP_OPEN_FILE, resolved);
+        }
+        focusWindow(cleanWin);
+        return;
+      }
+    }
+
+    createMainWindow(resolved);
+    return;
+  }
+
+  const targetWin =
+    BrowserWindow.getFocusedWindow() ?? aliveWindows[0] ?? null;
+  if (targetWin && !targetWin.isDestroyed()) {
+    focusWindow(targetWin);
+  } else {
+    createMainWindow();
+  }
+}
 
 function getWindowStatePath(): string {
   return path.join(app.getPath('userData'), 'window-state.json');
@@ -179,7 +251,12 @@ function dispatchMenuAction(win: BrowserWindow | null, action: MenuAction): void
 }
 
 function createMainWindow(initialFile?: string | null): BrowserWindow {
+  if (initialFile) {
+    preloadMarkdownFile(initialFile);
+  }
   const savedState = loadWindowState();
+  const windowIconPath = join(__dirname, '../../resources/icon.png');
+  const windowIcon = fsSync.existsSync(windowIconPath) ? windowIconPath : undefined;
   const win = new BrowserWindow({
     width: savedState.width,
     height: savedState.height,
@@ -189,6 +266,7 @@ function createMainWindow(initialFile?: string | null): BrowserWindow {
     minHeight: 480,
     show: false,
     backgroundColor: '#ffffff',
+    ...(windowIcon ? { icon: windowIcon } : {}),
     titleBarStyle: 'hidden',
     titleBarOverlay: {
       color: '#ffffff',
@@ -205,19 +283,33 @@ function createMainWindow(initialFile?: string | null): BrowserWindow {
 
   const webContentsId = win.webContents.id;
   getOrCreateWatcher(webContentsId);
-  if (initialFile) {
-    windowInitialFiles.set(webContentsId, initialFile);
-  }
+  windowFileRegistry.registerWindow(webContentsId, initialFile);
 
-  win.once('ready-to-show', () => {
-    if (isSmokeTest) {
+  let showFailsafeTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearShowFailsafe = (): void => {
+    if (showFailsafeTimer !== null) {
+      clearTimeout(showFailsafeTimer);
+      showFailsafeTimer = null;
+    }
+  };
+  const revealWindow = (): void => {
+    clearShowFailsafe();
+    if (isSmokeTest || win.isDestroyed()) {
       return;
     }
     if (savedState.isMaximized) {
       win.maximize();
     }
-    win.show();
-  });
+    if (!win.isVisible()) {
+      win.show();
+    }
+    win.focus();
+  };
+
+  win.once('ready-to-show', revealWindow);
+  if (!isSmokeTest) {
+    showFailsafeTimer = setTimeout(revealWindow, SHOW_FAILSAFE_MS);
+  }
 
   let saveBoundsTimer: ReturnType<typeof setTimeout> | null = null;
   const scheduleSaveState = (): void => {
@@ -253,13 +345,14 @@ function createMainWindow(initialFile?: string | null): BrowserWindow {
   });
 
   win.on('closed', () => {
+    clearShowFailsafe();
     if (saveBoundsTimer !== null) {
       clearTimeout(saveBoundsTimer);
       saveBoundsTimer = null;
     }
     dirtyWindows.delete(webContentsId);
     closingWindows.delete(webContentsId);
-    windowInitialFiles.delete(webContentsId);
+    windowFileRegistry.unregisterWindow(webContentsId);
     const watcher = windowWatchers.get(webContentsId);
     if (watcher) {
       watcher.stop();
@@ -377,6 +470,17 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.FILE_READ, async (_event, filePath: string) => {
+    const key = normalizePathForCompare(filePath);
+    const cached = preloadedInitialFiles.get(key);
+    if (cached) {
+      preloadedInitialFiles.delete(key);
+      if (Date.now() - cached.createdAt < PRELOAD_TTL_MS) {
+        const preloaded = await cached.promise;
+        if (preloaded) {
+          return preloaded;
+        }
+      }
+    }
     return readMarkdownFile(filePath);
   });
 
@@ -443,6 +547,7 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.on(IPC_CHANNELS.FILE_WATCH_START, (event, filePath: string) => {
+    windowFileRegistry.setOpenFile(event.sender.id, filePath);
     const watcher = getOrCreateWatcher(event.sender.id);
     watcher.watch(filePath, (changedPath) => {
       if (!event.sender.isDestroyed()) {
@@ -452,6 +557,7 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.on(IPC_CHANNELS.FILE_WATCH_STOP, (event) => {
+    windowFileRegistry.setOpenFile(event.sender.id, null);
     windowWatchers.get(event.sender.id)?.stop();
   });
 
@@ -557,7 +663,18 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.APP_GET_INITIAL_FILE, (event) => {
-    return windowInitialFiles.get(event.sender.id) ?? null;
+    return windowFileRegistry.getInitialFile(event.sender.id);
+  });
+
+  ipcMain.on(IPC_CHANNELS.APP_RENDERER_READY, (event) => {
+    const queuedFiles = windowFileRegistry.markRendererReady(event.sender.id);
+    if (!event.sender.isDestroyed()) {
+      for (const filePath of queuedFiles) {
+        windowFileRegistry.setOpenFile(event.sender.id, filePath);
+        preloadMarkdownFile(filePath);
+        event.sender.send(IPC_CHANNELS.APP_OPEN_FILE, filePath);
+      }
+    }
   });
 
   ipcMain.on(IPC_CHANNELS.WINDOW_NEW, () => {
@@ -678,33 +795,57 @@ function attachSmokeTest(win: BrowserWindow, expectLoadedDocument: boolean): voi
   });
 }
 
-app.whenReady().then(() => {
-  registerProtocolHandlers();
-  registerCspHeaders();
-  registerIpcHandlers();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, commandLine, workingDirectory) => {
+    const filePath = extractMarkdownFileArg(commandLine, workingDirectory);
+    openFileInApp(filePath);
+  });
 
-  const appMenu = Menu.buildFromTemplate(
-    buildAppMenuTemplate((action) =>
-      dispatchMenuAction(BrowserWindow.getFocusedWindow(), action),
-    ),
-  );
-  Menu.setApplicationMenu(appMenu);
-
-  const expectInitialDocument = Boolean(initialCliFile);
-  const mainWindow = createMainWindow(initialCliFile);
-  if (isSmokeTest) {
-    attachSmokeTest(mainWindow, expectInitialDocument);
-  }
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow();
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault();
+    if (isMarkdownFile(filePath)) {
+      openFileInApp(path.resolve(filePath));
     }
   });
-});
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit();
-  }
-});
+  app.whenReady().then(() => {
+    registerProtocolHandlers();
+    registerCspHeaders();
+    registerIpcHandlers();
+
+    const firstFile = initialCliFile ?? pendingBeforeReadyFiles.shift() ?? null;
+    const expectInitialDocument = Boolean(firstFile);
+    const mainWindow = createMainWindow(firstFile);
+    if (isSmokeTest) {
+      attachSmokeTest(mainWindow, expectInitialDocument);
+    }
+
+    const appMenu = Menu.buildFromTemplate(
+      buildAppMenuTemplate((action) =>
+        dispatchMenuAction(BrowserWindow.getFocusedWindow(), action),
+      ),
+    );
+    Menu.setApplicationMenu(appMenu);
+
+    while (pendingBeforeReadyFiles.length > 0) {
+      const extraFile = pendingBeforeReadyFiles.shift();
+      if (extraFile) {
+        openFileInApp(extraFile);
+      }
+    }
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createMainWindow();
+      }
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      app.quit();
+    }
+  });
+}

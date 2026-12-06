@@ -18,7 +18,22 @@ export function isMarkdownFile(fileName: string): boolean {
   return ext === '.md' || ext === '.markdown';
 }
 
-export async function scanMarkdownTree(rootDir: string): Promise<FileTreeNode[]> {
+export const MAX_TREE_DEPTH = 6;
+export const MAX_TREE_ENTRIES = 2000;
+
+interface ScanBudget {
+  entriesVisited: number;
+}
+
+export async function scanMarkdownTree(
+  rootDir: string,
+  depth = 0,
+  budget: ScanBudget = { entriesVisited: 0 },
+): Promise<FileTreeNode[]> {
+  if (depth > MAX_TREE_DEPTH || budget.entriesVisited >= MAX_TREE_ENTRIES) {
+    return [];
+  }
+
   const resolvedRoot = path.resolve(rootDir);
   let entries: Dirent[];
   try {
@@ -29,15 +44,23 @@ export async function scanMarkdownTree(rootDir: string): Promise<FileTreeNode[]>
   const nodes: FileTreeNode[] = [];
 
   for (const entry of entries) {
-    if (IGNORED_DIRS.has(entry.name)) {
+    if (budget.entriesVisited >= MAX_TREE_ENTRIES) {
+      break;
+    }
+    if (
+      entry.name.startsWith('.') ||
+      IGNORED_DIRS.has(entry.name) ||
+      entry.isSymbolicLink()
+    ) {
       continue;
     }
 
+    budget.entriesVisited += 1;
     const fullPath = path.join(resolvedRoot, entry.name);
     if (entry.isDirectory()) {
       let children: FileTreeNode[] = [];
       try {
-        children = await scanMarkdownTree(fullPath);
+        children = await scanMarkdownTree(fullPath, depth + 1, budget);
       } catch {
         children = [];
       }

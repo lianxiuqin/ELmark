@@ -34,6 +34,36 @@ export default defineConfig({
         '@renderer': resolve('src/renderer/src'),
       },
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) {
+              return undefined;
+            }
+            const normalized = id.replace(/\\/g, '/');
+            if (
+              normalized.includes('/react/') ||
+              normalized.includes('/react-dom/') ||
+              normalized.includes('/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
+            if (
+              normalized.includes('/@milkdown/') ||
+              normalized.includes('/prosemirror-') ||
+              normalized.includes('/remark') ||
+              normalized.includes('/unified') ||
+              normalized.includes('/micromark') ||
+              normalized.includes('/mdast')
+            ) {
+              return 'vendor-milkdown';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     plugins: [react()],
   },
 });
